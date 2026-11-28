@@ -110,10 +110,11 @@ def test_ticket_correcto(client, monkeypatch):
     assert cuerpo["avisos"] == []
 
 
-def test_detecta_importe_inventado(client, monkeypatch):
+def test_importe_inventado_se_borra(client, monkeypatch):
     usar_llm_falso(monkeypatch, {"comercio": "MERCADONA", "fecha": "2026-11-20", "importe": 34.61, "categoria": "alimentacion"})
-    avisos = subir(client, imagen_ticket()).json()["avisos"]
-    assert any("inventado" in a for a in avisos)
+    cuerpo = subir(client, imagen_ticket()).json()
+    assert cuerpo["datos"]["importe"] is None             # no se rellena con un dato inventado
+    assert any("invención" in a for a in cuerpo["avisos"])  # y se explica por qué
 
 
 def test_sin_fecha_pone_hoy_y_avisa(client, monkeypatch):

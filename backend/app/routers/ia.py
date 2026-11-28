@@ -96,10 +96,12 @@ async def procesar_ticket(foto: UploadFile = File(..., description="Foto del tic
     if datos.importe is None:
         avisos.append("No se detectó el importe total.")
     elif not importe_en_texto(datos.importe, texto):
+        # Más vale vacío que inventado: con dinero preferimos que lo escriba el usuario
         avisos.append(
-            f"El importe {datos.importe} no aparece en el texto del ticket: "
-            "el modelo podría habérselo inventado. Revísalo."
+            f"El modelo propuso {datos.importe} €, pero ese importe no aparece en el "
+            "ticket (posible invención). Escribe el total a mano."
         )
+        datos.importe = None
     if not datos.comercio:
         avisos.append("No se detectó el comercio.")
     if datos.categoria == Categoria.otros:
