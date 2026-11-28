@@ -30,12 +30,15 @@ services:
       - OLLAMA_KEEP_ALIVE=5m         # libera la RAM tras 5 min sin uso
     restart: unless-stopped
 
-  # Fase 5: bot de Telegram (descomentar cuando llegues)
-  # bot:
-  #   build: ./bot
-  #   env_file: .env
-  #   depends_on: [api]
-  #   restart: unless-stopped
+  # Bot de Telegram (para meter gastos desde el móvil)
+  bot:
+    build: ./bot
+    env_file: .env   # TELEGRAM_TOKEN y TELEGRAM_CHAT_ID
+    environment:
+      - API_URL=http://api:8000
+    depends_on:
+      - api
+    restart: unless-stopped
 
 volumes:
   ollama:
