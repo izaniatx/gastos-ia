@@ -4,6 +4,8 @@ Flujo completo en la Fase 2:  foto -> OCR (Tesseract) -> texto -> ESTE MÓDULO -
 De momento recibe el texto directamente para que puedas probar el LLM ya.
 """
 import json
+import logging
+import unicodedata
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -12,15 +14,55 @@ from pydantic import BaseModel, field_validator
 from app.models import Categoria
 from app.services.llm import LLMError, get_llm
 
-CATEGORIAS = ", ".join(c.value for c in Categoria)
+logger = logging.getLogger("uvicorn.error")
+
+# Explicar cada categoría con ejemplos ayuda MUCHO a los modelos pequeños
+DESCRIPCION_CATEGORIAS = """\
+- alimentacion: supermercados y tiendas de comida (Mercadona, Lidl, Carrefour, Dia, Eroski, fruterías, carnicerías)
+- restauracion: bares, restaurantes, cafeterías, comida a domicilio
+- transporte: gasolina, transporte público, taxi, parking, peajes
+- hogar: muebles, ferretería, menaje, limpieza (Ikea, Leroy Merlin)
+- suministros: luz, agua, gas, internet, teléfono
+- salud: farmacia, médico, dentista, óptica
+- ropa: ropa y calzado (Zara, Decathlon ropa, Primark)
+- ocio: cine, conciertos, videojuegos, libros, suscripciones, viajes
+- otros: solo si no encaja en ninguna de las anteriores"""
 
 PROMPT_SISTEMA = f"""Eres un asistente que extrae datos de tickets de compra de España.
 Responde ÚNICAMENTE con un objeto JSON con estas claves:
 - "comercio": nombre de la tienda (string)
 - "fecha": fecha de la compra en formato YYYY-MM-DD (o null si no aparece)
 - "importe": el TOTAL pagado, como número con punto decimal (ej. 23.45)
-- "categoria": una de [{CATEGORIAS}]
-No inventes datos: si algo no aparece en el ticket, usa null."""
+- "categoria": EXACTAMENTE una de estas palabras, en minúsculas y sin tildes:
+
+{DESCRIPCION_CATEGORIAS}
+
+No inventes datos: si algo no aparece en el ticket, usa null.
+
+Ejemplo de respuesta:
+{{"comercio": "LIDL", "fecha": "2026-03-14", "importe": 15.20, "categoria": "alimentacion"}}"""
+
+# Sinónimos que los modelos suelen devolver en vez de la categoría exacta
+SINONIMOS = {
+    "supermercado": Categoria.alimentacion,
+    "comida": Categoria.alimentacion,
+    "alimentos": Categoria.alimentacion,
+    "compra": Categoria.alimentacion,
+    "restaurante": Categoria.restauracion,
+    "bar": Categoria.restauracion,
+    "cafeteria": Categoria.restauracion,
+    "gasolina": Categoria.transporte,
+    "combustible": Categoria.transporte,
+    "farmacia": Categoria.salud,
+    "facturas": Categoria.suministros,
+    "entretenimiento": Categoria.ocio,
+}
+
+
+def normalizar(texto: str) -> str:
+    """'Alimentación ' -> 'alimentacion'"""
+    sin_tildes = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
+    return sin_tildes.lower().strip()
 
 
 class TicketExtraido(BaseModel):
@@ -54,14 +96,21 @@ class TicketExtraido(BaseModel):
     @field_validator("categoria", mode="before")
     @classmethod
     def limpiar_categoria(cls, v):
-        if isinstance(v, str) and v.lower().strip() in Categoria._value2member_map_:
-            return v.lower().strip()
+        if not isinstance(v, str):
+            return Categoria.otros
+        valor = normalizar(v)
+        if valor in Categoria._value2member_map_:
+            return valor
+        if valor in SINONIMOS:
+            return SINONIMOS[valor]
+        logger.warning("Categoría no reconocida devuelta por el LLM: %r", v)
         return Categoria.otros
 
 
 async def extraer_ticket(texto: str) -> TicketExtraido:
     llm = get_llm()
     respuesta = await llm.generar(texto, system=PROMPT_SISTEMA, json_mode=True)
+    logger.info("Respuesta cruda de %s: %s", llm.nombre, respuesta)
     try:
         datos = json.loads(respuesta)
     except json.JSONDecodeError as e:
