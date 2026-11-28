@@ -23,6 +23,12 @@ class Resumen(BaseModel):
     categorias: list[ResumenCategoria]
 
 
+class TotalMes(BaseModel):
+    mes: str  # "2026-11"
+    total: Decimal
+    num_gastos: int
+
+
 @router.post("", response_model=GastoRead, status_code=201)
 def crear_gasto(datos: GastoCreate, session: Session = Depends(get_session)):
     gasto = Gasto.model_validate(datos)
@@ -75,6 +81,46 @@ def resumen_por_categoria(
         "total": sum((c["total"] for c in categorias), Decimal("0")),
         "categorias": categorias,
     }
+
+
+@router.get("/por-mes", response_model=list[TotalMes])
+def totales_por_mes(
+    meses: int = Query(default=12, ge=1, le=60),
+    session: Session = Depends(get_session),
+):
+    """Total gastado en cada uno de los últimos N meses (incluido el actual).
+
+    Los meses sin gastos aparecen con total 0, para que la gráfica no tenga huecos.
+    """
+    hoy = date.today()
+    anio, mes = hoy.year, hoy.month - (meses - 1)
+    while mes <= 0:
+        mes += 12
+        anio -= 1
+
+    # Preparamos todos los meses a 0
+    totales: dict[str, list] = {}
+    a, m = anio, mes
+    for _ in range(meses):
+        totales[f"{a}-{m:02d}"] = [Decimal("0"), 0]
+        m += 1
+        if m == 13:
+            m, a = 1, a + 1
+
+    # Sumamos en Python para que funcione igual en SQLite y en PostgreSQL
+    filas = session.exec(
+        select(Gasto.fecha, Gasto.importe).where(Gasto.fecha >= date(anio, mes, 1))
+    ).all()
+    for fecha, importe in filas:
+        clave = f"{fecha.year}-{fecha.month:02d}"
+        if clave in totales:
+            totales[clave][0] += Decimal(str(importe))
+            totales[clave][1] += 1
+
+    return [
+        TotalMes(mes=k, total=v[0].quantize(Decimal("0.01")), num_gastos=v[1])
+        for k, v in totales.items()
+    ]
 
 
 @router.get("/{gasto_id}", response_model=GastoRead)

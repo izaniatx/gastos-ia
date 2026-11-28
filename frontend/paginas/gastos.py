@@ -36,6 +36,7 @@ if not gastos:
 df = pd.DataFrame(gastos)
 df["fecha"] = pd.to_datetime(df["fecha"])
 df["importe"] = df["importe"].astype(float)  # la API lo envía como texto ("25.00")
+df["notas"] = df["notas"].fillna("")
 
 # ---------- Resumen rápido ----------
 m1, m2, m3 = st.columns(3)

@@ -64,3 +64,17 @@ def test_filtrar_y_resumen(client):
     resumen = client.get("/gastos/resumen").json()
     assert resumen["total"] == "40.00"
     assert resumen["categorias"][0]["categoria"] == "alimentacion"
+
+
+def test_por_mes(client):
+    from datetime import date
+
+    hoy = date.today()
+    client.post("/gastos", json={**GASTO, "fecha": hoy.isoformat(), "importe": "10.00"})
+    client.post("/gastos", json={**GASTO, "fecha": hoy.isoformat(), "importe": "5.50"})
+
+    meses = client.get("/gastos/por-mes", params={"meses": 6}).json()
+    assert len(meses) == 6                                    # siempre N meses, aunque estén vacíos
+    assert meses[-1]["mes"] == f"{hoy.year}-{hoy.month:02d}"  # el último es el actual
+    assert meses[-1]["total"] == "15.50"
+    assert meses[0]["total"] == "0.00"

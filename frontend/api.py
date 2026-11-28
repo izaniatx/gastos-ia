@@ -52,6 +52,10 @@ def resumen(desde=None, hasta=None) -> dict:
     return _peticion("GET", "/gastos/resumen", params={k: v for k, v in params.items() if v})
 
 
+def por_mes(meses: int = 12) -> list[dict]:
+    return _peticion("GET", "/gastos/por-mes", params={"meses": meses})
+
+
 def crear_gasto(datos: dict) -> dict:
     return _peticion("POST", "/gastos", json=datos)
 

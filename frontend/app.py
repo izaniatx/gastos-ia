@@ -10,7 +10,8 @@ st.set_page_config(page_title="Gastos IA", page_icon="💸", layout="wide")
 
 # Navegación entre páginas. En los próximos pasos añadiremos más.
 paginas = [
-    st.Page("paginas/gastos.py", title="Mis gastos", icon="📋", default=True),
+    st.Page("paginas/resumen.py", title="Resumen", icon="📊", default=True),
+    st.Page("paginas/gastos.py", title="Mis gastos", icon="📋"),
 ]
 navegacion = st.navigation(paginas)
 
