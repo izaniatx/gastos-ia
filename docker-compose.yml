@@ -8,6 +8,17 @@ services:
       - ./data:/app/data   # la base de datos vive fuera del contenedor (no se pierde)
     restart: unless-stopped
 
+  # Frontend: dashboard con Streamlit
+  web:
+    build: ./frontend
+    environment:
+      - API_URL=http://api:8000   # dentro de Docker, el backend se llama "api"
+    ports:
+      - "8501:8501"   # http://localhost:8501
+    depends_on:
+      - api
+    restart: unless-stopped
+
   # LLM local. Se activa con COMPOSE_PROFILES=ollama en el .env
   ollama:
     image: ollama/ollama
