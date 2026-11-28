@@ -1,11 +1,14 @@
 """Endpoints de IA."""
+from datetime import date
+
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from app.config import settings
+from app.models import Categoria
 from app.services.extraccion import TicketExtraido, extraer_ticket
-from app.services.llm import LLMError
+from app.services.llm import LLMError, get_llm
 from app.services.ocr import OCRError, extraer_texto
 
 router = APIRouter(prefix="/ia", tags=["ia"])
@@ -20,6 +23,13 @@ class TextoTicket(BaseModel):
 
 class ResultadoOCR(BaseModel):
     texto_ocr: str
+
+
+class ResultadoTicket(BaseModel):
+    datos: TicketExtraido        # lo que hay que revisar y luego guardar
+    texto_ocr: str               # para ver qué leyó Tesseract si algo sale mal
+    avisos: list[str] = []       # campos que el usuario debería revisar
+    modelo: str                  # qué LLM lo ha procesado
 
 
 async def leer_imagen(foto: UploadFile) -> bytes:
@@ -53,6 +63,49 @@ async def ocr(foto: UploadFile = File(..., description="Foto del ticket")):
     except OCRError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
     return ResultadoOCR(texto_ocr=texto)
+
+
+@router.post("/ticket", response_model=ResultadoTicket)
+async def procesar_ticket(foto: UploadFile = File(..., description="Foto del ticket")):
+    """Foto -> OCR -> LLM -> datos listos para revisar.
+
+    NO guarda nada: el usuario revisa los datos y luego hace POST /gastos
+    (con "origen": "ticket").
+    """
+    contenido = await leer_imagen(foto)
+
+    # 1. OCR
+    try:
+        texto = await run_in_threadpool(extraer_texto, contenido)
+    except OCRError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+
+    # 2. LLM
+    try:
+        datos = await extraer_ticket(texto)
+    except LLMError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
+
+    # 3. Revisar qué ha salido mal o incompleto
+    avisos = []
+    if datos.fecha is None:
+        datos.fecha = date.today()
+        avisos.append("No se detectó la fecha: se ha puesto la de hoy.")
+    elif datos.fecha > date.today():
+        avisos.append("La fecha detectada es futura: probablemente el OCR la leyó mal.")
+    if datos.importe is None:
+        avisos.append("No se detectó el importe total.")
+    if not datos.comercio:
+        avisos.append("No se detectó el comercio.")
+    if datos.categoria == Categoria.otros:
+        avisos.append("Categoría no clara: revísala.")
+
+    return ResultadoTicket(
+        datos=datos,
+        texto_ocr=texto,
+        avisos=avisos,
+        modelo=get_llm().nombre,
+    )
 
 
 @router.post("/extraer", response_model=TicketExtraido)

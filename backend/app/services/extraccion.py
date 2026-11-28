@@ -29,10 +29,14 @@ DESCRIPCION_CATEGORIAS = """\
 - otros: solo si no encaja en ninguna de las anteriores"""
 
 PROMPT_SISTEMA = f"""Eres un asistente que extrae datos de tickets de compra de España.
+El texto viene de un OCR y puede tener errores de lectura (O por 0, letras cortadas...).
+
 Responde ÚNICAMENTE con un objeto JSON con estas claves:
-- "comercio": nombre de la tienda (string)
+- "comercio": la TIENDA o MARCA donde se compró. No es el centro comercial ni la
+  empresa matriz. A veces el nombre aparece al final ("Gracias por su compra en X").
 - "fecha": fecha de la compra en formato YYYY-MM-DD (o null si no aparece)
-- "importe": el TOTAL pagado, como número con punto decimal (ej. 23.45)
+- "importe": el TOTAL FINAL pagado (con IVA incluido), NO el subtotal ni la base
+  imponible. Número con punto decimal (ej. 23.45)
 - "categoria": EXACTAMENTE una de estas palabras, en minúsculas y sin tildes:
 
 {DESCRIPCION_CATEGORIAS}
