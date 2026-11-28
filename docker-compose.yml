@@ -1,0 +1,30 @@
+services:
+  api:
+    build: ./backend
+    env_file: .env
+    ports:
+      - "8000:8000"   # accesible desde tu red: http://IP-DEL-PORTATIL:8000
+    volumes:
+      - ./data:/app/data   # la base de datos vive fuera del contenedor (no se pierde)
+    restart: unless-stopped
+
+  # LLM local. Se activa con COMPOSE_PROFILES=ollama en el .env
+  ollama:
+    image: ollama/ollama
+    profiles: ["ollama"]
+    volumes:
+      - ollama:/root/.ollama   # los modelos descargados se guardan aquí
+    environment:
+      - OLLAMA_MAX_LOADED_MODELS=1   # importante con 8 GB de RAM
+      - OLLAMA_KEEP_ALIVE=5m         # libera la RAM tras 5 min sin uso
+    restart: unless-stopped
+
+  # Fase 5: bot de Telegram (descomentar cuando llegues)
+  # bot:
+  #   build: ./bot
+  #   env_file: .env
+  #   depends_on: [api]
+  #   restart: unless-stopped
+
+volumes:
+  ollama:

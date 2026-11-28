@@ -1,0 +1,9 @@
+# Modo desarrollo: recarga automática al guardar cambios en el código.
+# Uso:  docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+services:
+  api:
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - ./data:/app/data
+      - ./backend/app:/app/app
+      - ./backend/tests:/app/tests
