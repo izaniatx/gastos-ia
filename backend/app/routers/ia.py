@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.models import Categoria
-from app.services.extraccion import TicketExtraido, extraer_ticket
+from app.services.extraccion import TicketExtraido, extraer_ticket, importe_en_texto
 from app.services.llm import LLMError, get_llm
 from app.services.ocr import OCRError, extraer_texto
 
@@ -95,6 +95,11 @@ async def procesar_ticket(foto: UploadFile = File(..., description="Foto del tic
         avisos.append("La fecha detectada es futura: probablemente el OCR la leyó mal.")
     if datos.importe is None:
         avisos.append("No se detectó el importe total.")
+    elif not importe_en_texto(datos.importe, texto):
+        avisos.append(
+            f"El importe {datos.importe} no aparece en el texto del ticket: "
+            "el modelo podría habérselo inventado. Revísalo."
+        )
     if not datos.comercio:
         avisos.append("No se detectó el comercio.")
     if datos.categoria == Categoria.otros:

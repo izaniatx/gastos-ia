@@ -9,8 +9,10 @@ import io
 import pytesseract
 from PIL import Image, ImageFilter, ImageOps, UnidentifiedImageError
 
+# Ajustamos por ANCHO, no por el lado más largo: los tickets de súper son
+# muy largos y estrechos, y limitar el alto encogería las letras.
 ANCHO_MIN = 1000  # Tesseract lee mal las letras muy pequeñas
-LADO_MAX = 2500   # imágenes enormes = más RAM y más lento, sin mejorar el resultado
+ANCHO_MAX = 2000  # más ancho = más RAM y más lento, sin mejorar el resultado
 
 
 class OCRError(Exception):
@@ -24,11 +26,11 @@ def preprocesar(imagen: Image.Image) -> Image.Image:
     # 2. Escala de grises: el color no aporta nada para leer texto
     imagen = imagen.convert("L")
 
-    # 3. Ajustar el tamaño
-    if imagen.width < ANCHO_MIN:
-        factor = ANCHO_MIN / imagen.width
-        imagen = imagen.resize((ANCHO_MIN, int(imagen.height * factor)), Image.LANCZOS)
-    imagen.thumbnail((LADO_MAX, LADO_MAX), Image.LANCZOS)  # solo reduce, nunca agranda
+    # 3. Ajustar el tamaño según el ancho (manteniendo la proporción)
+    ancho_nuevo = min(max(imagen.width, ANCHO_MIN), ANCHO_MAX)
+    if ancho_nuevo != imagen.width:
+        factor = ancho_nuevo / imagen.width
+        imagen = imagen.resize((ancho_nuevo, int(imagen.height * factor)), Image.LANCZOS)
 
     # 4. Más contraste (texto más negro, fondo más blanco) y un poco de nitidez
     imagen = ImageOps.autocontrast(imagen, cutoff=2)

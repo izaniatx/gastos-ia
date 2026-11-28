@@ -36,7 +36,9 @@ Responde ÚNICAMENTE con un objeto JSON con estas claves:
   empresa matriz. A veces el nombre aparece al final ("Gracias por su compra en X").
 - "fecha": fecha de la compra en formato YYYY-MM-DD (o null si no aparece)
 - "importe": el TOTAL FINAL pagado (con IVA incluido), NO el subtotal ni la base
-  imponible. Número con punto decimal (ej. 23.45)
+  imponible. Número con punto decimal (ej. 23.45). Debe ser un número que aparezca
+  escrito en el ticket. NUNCA lo calcules sumando productos ni te lo inventes:
+  si no ves la línea del total, usa null.
 - "categoria": EXACTAMENTE una de estas palabras, en minúsculas y sin tildes:
 
 {DESCRIPCION_CATEGORIAS}
@@ -79,13 +81,15 @@ class TicketExtraido(BaseModel):
     @classmethod
     def limpiar_importe(cls, v):
         # Los modelos pequeños a veces devuelven "23,45 €" en vez de 23.45
+        if v is None:
+            return None
         if isinstance(v, str):
             v = v.replace("€", "").replace(",", ".").strip()
-            try:
-                return Decimal(v)
-            except InvalidOperation:
-                return None
-        return v
+        try:
+            importe = Decimal(str(v)).quantize(Decimal("0.01"))  # siempre 2 decimales
+        except InvalidOperation:
+            return None
+        return importe if importe > 0 else None
 
     @field_validator("fecha", mode="before")
     @classmethod
@@ -109,6 +113,18 @@ class TicketExtraido(BaseModel):
             return SINONIMOS[valor]
         logger.warning("Categoría no reconocida devuelta por el LLM: %r", v)
         return Categoria.otros
+
+
+def importe_en_texto(importe: Decimal, texto: str) -> bool:
+    """¿Aparece este importe escrito en el texto del ticket?
+
+    Sirve para detectar alucinaciones: si el LLM devuelve un total que no
+    está en el ticket, probablemente se lo ha inventado.
+    """
+    con_punto = f"{importe:.2f}"            # "34.61"
+    con_coma = con_punto.replace(".", ",")  # "34,61"
+    texto_limpio = texto.replace(" ", "")
+    return con_coma in texto_limpio or con_punto in texto_limpio
 
 
 async def extraer_ticket(texto: str) -> TicketExtraido:
